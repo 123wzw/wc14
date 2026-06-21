@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Navier-Stokes 网格流体模拟</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "Microsoft YaHei", -apple-system, sans-serif;
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+    color: #e2e8f0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px;
+    gap: 20px;
+  }
+  h1 {
+    font-size: 28px;
+    background: linear-gradient(90deg, #f87171, #60a5fa);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .subtitle {
+    color: #94a3b8;
+    font-size: 14px;
+    margin-top: -12px;
+  }
+  .main-wrap {
+    display: flex;
+    gap: 24px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .canvas-box {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 12px;
+    padding: 16px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+  }
+  canvas {
+    display: block;
+    border-radius: 8px;
+    cursor: crosshair;
+  }
+  .panel {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 12px;
+    padding: 20px;
+    width: 300px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+  }
+  .panel h3 {
+    font-size: 16px;
+    margin-bottom: 16px;
+    color: #f1f5f9;
+    border-bottom: 1px solid #334155;
+    padding-bottom: 8px;
+  }
+  .control-row {
+    margin-bottom: 14px;
+  }
+  .control-row label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    color: #cbd5e1;
+    margin-bottom: 6px;
+  }
+  .control-row label span.val {
+    color: #60a5fa;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  input[type="range"] {
+    width: 100%;
+    -webkit-appearance: none;
+    height: 6px;
+    background: #334155;
+    border-radius: 3px;
+    outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 16px; height: 16px;
+    background: #60a5fa;
+    border-radius: 50%;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  input[type="range"]::-webkit-slider-thumb:hover {
+    background: #3b82f6;
+  }
+  .btn-group {
+    display: flex;
+    gap: 8px;
+    margin-top: 16px;
+  }
+  button {
+    flex: 1;
+    padding: 10px 14px;
+    border: none;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    color: #fff;
+  }
+  .btn-primary { background: #3b82f6; }
+  .btn-primary:hover { background: #2563eb; }
+  .btn-danger { background: #ef4444; }
+  .btn-danger:hover { background: #dc2626; }
+  .btn-success { background: #10b981; }
+  .btn-success:hover { background: #059669; }
+  .legend {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid #334155;
+  }
+  .legend-bar {
+    height: 16px;
+    border-radius: 4px;
+    background: linear-gradient(90deg, #1e40af, #0891b2, #059669, #eab308, #f97316, #ef4444, #7f1d1d);
+    margin: 8px 0;
+  }
+  .legend-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: #94a3b8;
+  }
+  .arrow-legend {
+    margin-top: 14px;
+    padding: 10px;
+    background: #0f172a;
+    border-radius: 6px;
+    font-size: 12px;
+    color: #94a3b8;
+  }
+  .arrow-legend svg {
+    vertical-align: middle;
+    margin-right: 6px;
+  }
+  .stats {
+    margin-top: 16px;
+    padding: 10px;
+    background: #0f172a;
+    border-radius: 6px;
+    font-size: 12px;
+    color: #94a3b8;
+    font-variant-numeric: tabular-nums;
+  }
+  .stats div { display: flex; justify-content: space-between; margin: 3px 0; }
+  .stats b { color: #f1f5f9; }
+  .chart-box {
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 12px;
+    padding: 16px 20px;
+    width: 100%;
+    max-width: 880px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+  }
+  .chart-box h3 {
+    font-size: 15px;
+    color: #f1f5f9;
+    margin-bottom: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .chart-box h3 small {
+    font-size: 12px;
+    color: #94a3b8;
+    font-weight: normal;
+  }
+  #chartCanvas {
+    display: block;
+    width: 100%;
+    height: 160px;
+    border-radius: 6px;
+    background: #0f172a;
+  }
+</style>
+</head>
+<body>
+
+<h1>🌊 Navier-Stokes 网格流体模拟</h1>
+<div class="subtitle">基于稳定流体算法的实时压强泄压演示 · 红色=高压 · 箭头长度=流速</div>
+
+<div class="main-wrap">
+  <div class="canvas-box">
+    <canvas id="canvas"></canvas>
+  </div>
+
+  <div class="panel">
+    <h3>⚙️ 参数控制</h3>
+
+    <div class="control-row">
+      <label>粘滞系数 ν <span class="val" id="viscVal">0.0001</span></label>
+      <input type="range" id="viscosity" min="0" max="0.001" step="0.00001" value="0.0001">
+    </div>
+
+    <div class="control-row">
+      <label>初始注入速度 <span class="val" id="initVelVal">2.0</span></label>
+      <input type="range" id="initVelocity" min="0" max="8" step="0.1" value="2">
+    </div>
+
+    <div class="control-row">
+      <label>扩散率 <span class="val" id="diffVal">0.00005</span></label>
+      <input type="range" id="diffusion" min="0" max="0.001" step="0.00001" value="0.00005">
+    </div>
+
+    <div class="control-row">
+      <label>时间步长 dt <span class="val" id="dtVal">0.05</span></label>
+      <input type="range" id="timestep" min="0.01" max="0.2" step="0.005" value="0.05">
+    </div>
+
+    <div class="control-row">
+      <label>初始压强强度 <span class="val" id="pVal">5.0</span></label>
+      <input type="range" id="initPressure" min="1" max="10" step="0.1" value="5">
+    </div>
+
+    <div class="control-row">
+      <label>箭头显示间隔 <span class="val" id="arrowVal">3</span></label>
+      <input type="range" id="arrowStep" min="1" max="8" step="1" value="3">
+    </div>
+
+    <div class="btn-group">
+      <button class="btn-success" id="btnPlay">⏸ 暂停</button>
+      <button class="btn-primary" id="btnReset">🔄 重置</button>
+    </div>
+    <div class="btn-group">
+      <button class="btn-danger" id="btnPulse">💥 施加脉冲</button>
+    </div>
+
+    <div class="legend">
+      <div style="font-size:13px;color:#cbd5e1;margin-bottom:6px;">🎨 压强色卡</div>
+      <div class="legend-bar"></div>
+      <div class="legend-labels"><span>低压</span><span>高压</span></div>
+    </div>
+
+    <div class="arrow-legend">
+      <svg width="40" height="20"><defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#fef3c7"/></marker></defs><line x1="2" y1="10" x2="32" y2="10" stroke="#fef3c7" stroke-width="2" marker-end="url(#ah)"/></svg>
+      箭头：方向=流向 · 长度=速度
+    </div>
+
+    <div class="stats">
+      <div><span>FPS</span><b id="fps">--</b></div>
+      <div><span>网格分辨率</span><b id="res">--</b></div>
+      <div><span>最大压强</span><b id="pmax">--</b></div>
+      <div><span>最大速度</span><b id="vmax">--</b></div>
+      <div><span>平均动能</span><b id="avgKE">--</b></div>
+    </div>
+  </div>
+</div>
+
+<div class="chart-box">
+  <h3>📈 平均动能随时间变化 <small id="chartInfo">采样点：0</small></h3>
+  <canvas id="chartCanvas" width="840" height="160"></canvas>
+</div>
+
+<script>
+// ============================================================
+// Navier-Stokes 稳定流体求解器 (Jos Stam, Stable Fluids, 1999)
+// ============================================================
+
+const GRID = 64;               // 网格分辨率 (N x N)
+const CELL = 8;                // 每个格子渲染大小
+const SIZE = GRID + 2;         // 包含边界层
+const CANVAS_SIZE = GRID * CELL;
+
+const canvas = document.getElementById('canvas');
+canvas.width = CANVAS_SIZE;
+canvas.height = CANVAS_SIZE;
+const ctx = canvas.getContext('2d');
+document.getElementById('res').textContent = GRID + '×' + GRID;
+
+let u  = new Float32Array(SIZE * SIZE);
+let v  = new Float32Array(SIZE * SIZE);
+let u0 = new Float32Array(SIZE * SIZE);
+let v0 = new Float32Array(SIZE * SIZE);
+let p  = new Float32Array(SIZE * SIZE);
+let p0 = new Float32Array(SIZE * SIZE);
+let tmpDiv = new Float32Array(SIZE * SIZE);
+let tmpP = new Float32Array(SIZE * SIZE);
+
+// 参数
+let viscosity = 0.0001;
+let diffusion = 0.00005;
+let dt = 0.05;
+let initPressureStrength = 5.0;
+let initVelocityStrength = 2.0;
+let arrowStep = 3;
+let running = true;
+
+const chartCanvas = document.getElementById('chartCanvas');
+const chartCtx = chartCanvas.getContext('2d');
+const MAX_KE_POINTS = 400;
+let keHistory = [];
+
+// 索引辅助函数
+function IX(i, j) { return i + j * SIZE; }
+
+// 清空数组
+function clearArr(a) { a.fill(0); }
+
+// ============================================================
+// 边界条件处理
+// ============================================================
+// b: 0=标量, 1=x向速度, 2=y向速度
+function setBnd(b, x) {
+  for (let i = 1; i <= GRID; i++) {
+    x[IX(0, i)]       = b === 1 ? -x[IX(1, i)] : x[IX(1, i)];
+    x[IX(GRID + 1, i)] = b === 1 ? -x[IX(GRID, i)] : x[IX(GRID, i)];
+    x[IX(i, 0)]       = b === 2 ? -x[IX(i, 1)] : x[IX(i, 1)];
+    x[IX(i, GRID + 1)] = b === 2 ? -x[IX(i, GRID)] : x[IX(i, GRID)];
+  }
+  // 四个角点
+  x[IX(0, 0)]             = 0.5 * (x[IX(1, 0)] + x[IX(0, 1)]);
+  x[IX(0, GRID + 1)]       = 0.5 * (x[IX(1, GRID + 1)] + x[IX(0, GRID)]);
+  x[IX(GRID + 1, 0)]       = 0.5 * (x[IX(GRID, 0)] + x[IX(GRID + 1, 1)]);
+  x[IX(GRID + 1, GRID + 1)] = 0.5 * (x[IX(GRID, GRID + 1)] + x[IX(GRID + 1, GRID)]);
+}
+
+// ============================================================
+// 扩散：使用 Gauss-Seidel 迭代求解隐式扩散方程
+// ============================================================
+function diffuse(b, x, x0, diff) {
+  const a = dt * diff * GRID * GRID;
+  for (let k = 0; k < 20; k++) {
+    for (let i = 1; i <= GRID; i++) {
+      for (let j = 1; j <= GRID; j++) {
+        x[IX(i, j)] = (x0[IX(i, j)] + a * (
+          x[IX(i-1, j)] + x[IX(i+1, j)] +
+          x[IX(i, j-1)] + x[IX(i, j+1)]
+        )) / (1 + 4 * a);
+      }
+    }
+    setBnd(b, x);
+  }
+}
+
+// ============================================================
+// 平流：半拉格朗日法 (MacCormack 反向追踪)
+// ============================================================
+function advect(b, d, d0, u_, v_) {
+  const dt0 = dt * GRID;
+  for (let i = 1; i <= GRID; i++) {
+    for (let j = 1; j <= GRID; j++) {
+      let x = i - dt0 * u_[IX(i, j)];
+      let y = j - dt0 * v_[IX(i, j)];
+      if (x < 0.5) x = 0.5;
+      if (x > GRID + 0.5) x = GRID + 0.5;
+      const i0 = Math.floor(x);
+      const i1 = i0 + 1;
+      if (y < 0.5) y = 0.5;
+      if (y > GRID + 0.5) y = GRID + 0.5;
+      const j0 = Math.floor(y);
+      const j1 = j0 + 1;
+      const s1 = x - i0;
+      const s0 = 1 - s1;
+      const t1 = y - j0;
+      const t0 = 1 - t1;
+      d[IX(i, j)] =
+        s0 * (t0 * d0[IX(i0, j0)] + t1 * d0[IX(i0, j1)]) +
+        s1 * (t0 * d0[IX(i1, j0)] + t1 * d0[IX(i1, j1)]);
+    }
+  }
+  setBnd(b, d);
+}
+
+// ============================================================
+// 投影：Hodge 分解，保证速度场无散度
+// 求解 ∇²φ = ∇·u，然后 u ← u - ∇φ
+// ============================================================
+function project(u_, v_) {
+  for (let i = 1; i <= GRID; i++) {
+    for (let j = 1; j <= GRID; j++) {
+      tmpDiv[IX(i, j)] = -0.5 * (
+        u_[IX(i+1, j)] - u_[IX(i-1, j)] +
+        v_[IX(i, j+1)] - v_[IX(i, j-1)]
+      ) / GRID;
+      tmpP[IX(i, j)] = 0;
+    }
+  }
+  setBnd(0, tmpDiv);
+  setBnd(0, tmpP);
+
+  for (let k = 0; k < 20; k++) {
+    for (let i = 1; i <= GRID; i++) {
+      for (let j = 1; j <= GRID; j++) {
+        tmpP[IX(i, j)] = (tmpDiv[IX(i, j)] +
+          tmpP[IX(i-1, j)] + tmpP[IX(i+1, j)] +
+          tmpP[IX(i, j-1)] + tmpP[IX(i, j+1)]) / 4;
+      }
+    }
+    setBnd(0, tmpP);
+  }
+
+  for (let i = 1; i <= GRID; i++) {
+    for (let j = 1; j <= GRID; j++) {
+      u_[IX(i, j)] -= 0.5 * GRID * (tmpP[IX(i+1, j)] - tmpP[IX(i-1, j)]);
+      v_[IX(i, j)] -= 0.5 * GRID * (tmpP[IX(i, j+1)] - tmpP[IX(i, j-1)]);
+    }
+  }
+  setBnd(1, u_);
+  setBnd(2, v_);
+}
+
+// ============================================================
+// 施加压强梯度力：动量方程 ∂u/∂t = -∇p
+// 流体从高压流向低压，所以是减去压强梯度
+// ============================================================
+function applyPressureGradient() {
+  for (let i = 1; i <= GRID; i++) {
+    for (let j = 1; j <= GRID; j++) {
+      u[IX(i, j)] -= dt * 0.5 * GRID * (p[IX(i+1, j)] - p[IX(i-1, j)]);
+      v[IX(i, j)] -= dt * 0.5 * GRID * (p[IX(i, j+1)] - p[IX(i, j-1)]);
+    }
+  }
+  setBnd(1, u);
+  setBnd(2, v);
+}
+
+// ============================================================
+// 完整的速度场一步演化
+// ============================================================
+function velStep() {
+  applyPressureGradient();
+
+  diffuse(1, u0, u, viscosity);
+  diffuse(2, v0, v, viscosity);
+
+  project(u0, v0);
+
+  advect(1, u, u0, u0, v0);
+  advect(2, v, v0, u0, v0);
+
+  project(u, v);
+}
+
+function densStep() {
+  diffuse(0, p0, p, diffusion);
+  advect(0, p, p0, u, v);
+}
+
+// ============================================================
+// 初始化条件：中心高斯高压
+// ============================================================
+function initConditions() {
+  clearArr(u); clearArr(v); clearArr(p);
+  clearArr(u0); clearArr(v0); clearArr(p0);
+  clearArr(tmpDiv); clearArr(tmpP);
+
+  keHistory = [];
+
+  const cx = GRID / 2 + 1;
+  const cy = GRID / 2 + 1;
+  const sigma = GRID / 6;
+  const amp = initPressureStrength;
+  const velAmp = initVelocityStrength;
+
+  for (let i = 1; i <= GRID; i++) {
+    for (let j = 1; j <= GRID; j++) {
+      const dx = i - cx;
+      const dy = j - cy;
+      const r2 = (dx * dx + dy * dy) / (sigma * sigma);
+      const gauss = Math.exp(-r2);
+      p[IX(i, j)] = amp * gauss;
+      if (velAmp > 0) {
+        const dist = Math.sqrt(dx * dx + dy * dy) + 0.01;
+        u[IX(i, j)] = velAmp * gauss * (dx / dist);
+        v[IX(i, j)] = velAmp * gauss * (dy / dist);
+      }
+    }
+  }
+  setBnd(0, p);
+  setBnd(1, u);
+  setBnd(2, v);
+}
+
+// ============================================================
+// 可视化：压强颜色 + 速度箭头
+// ============================================================
+
+// 将压强值映射到颜色
+function pressureColor(val, pmin, pmax) {
+  if (pmax <= pmin) return [30, 58, 138];
+  const t = Math.max(0, Math.min(1, (val - pmin) / (pmax - pmin)));
+  // 蓝 -> 青 -> 绿 -> 黄 -> 橙 -> 红 -> 深红
+  const stops = [
+    [30, 64, 175],     // #1e40af
+    [8, 145, 178],     // #0891b2
+    [5, 150, 105],     // #059669
+    [234, 179, 8],     // #eab308
+    [249, 115, 22],    // #f97316
+    [239, 68, 68],     // #ef4444
+    [127, 29, 29]      // #7f1d1d
+  ];
+  const numStops = stops.length;
+  const pos = t * (numStops - 1);
+  const idx = Math.floor(pos);
+  const frac = pos - idx;
+  const a = stops[Math.min(idx, numStops - 1)];
+  const b = stops[Math.min(idx + 1, numStops - 1)];
+  return [
+    Math.round(a[0] + (b[0] - a[0]) * frac),
+    Math.round(a[1] + (b[1] - a[1]) * frac),
+    Math.round(a[2] + (b[2] - a[2]) * frac)
+  ];
+}
+
+function render() {
+  // 计算统计量
+  let pmin = Infinity, pmax = -Infinity;
+  let vmax = 0;
+  for (let i = 1; i <= GRID; i++) {
+    for (let j = 1; j <= GRID; j++) {
+      const val = p[IX(i, j)];
+      if (val < pmin) pmin = val;
+      if (val > pmax) pmax = val;
+      const spd = Math.hypot(u[IX(i, j)], v[IX(i, j)]);
+      if (spd > vmax) vmax = spd;
+    }
+  }
+  if (pmax - pmin < 0.01) pmax = pmin + 0.01;
+
+  // 1) 绘制压强网格（逐像素渲染到ImageData以提升性能）
+  const img = ctx.createImageData(CANVAS_SIZE, CANVAS_SIZE);
+  const data = img.data;
+  for (let gi = 1; gi <= GRID; gi++) {
+    for (let gj = 1; gj <= GRID; gj++) {
+      const val = p[IX(gi, gj)];
+      const [r, g, b] = pressureColor(val, pmin, pmax);
+      const px0 = (gi - 1) * CELL;
+      const py0 = (gj - 1) * CELL;
+      for (let dy = 0; dy < CELL; dy++) {
+        for (let dx = 0; dx < CELL; dx++) {
+          const pidx = 4 * ((py0 + dy) * CANVAS_SIZE + (px0 + dx));
+          data[pidx]     = r;
+          data[pidx + 1] = g;
+          data[pidx + 2] = b;
+          data[pidx + 3] = 255;
+        }
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  // 2) 绘制网格细线 (+0.5 对齐像素中心)
+  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= GRID; i += 4) {
+    ctx.beginPath();
+    ctx.moveTo(i * CELL + 0.5, 0.5);
+    ctx.lineTo(i * CELL + 0.5, CANVAS_SIZE - 0.5);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0.5, i * CELL + 0.5);
+    ctx.lineTo(CANVAS_SIZE - 0.5, i * CELL + 0.5);
+    ctx.stroke();
+  }
+
+  // 3) 绘制速度箭头
+  const maxArrowLen = CELL * arrowStep * 0.9;
+  const arrowVmax = Math.max(vmax, 0.01);
+
+  ctx.strokeStyle = 'rgba(254, 243, 199, 0.85)';
+  ctx.fillStyle = '#fef3c7';
+  ctx.lineWidth = 1.2;
+
+  for (let gi = 1 + Math.floor(arrowStep/2); gi <= GRID; gi += arrowStep) {
+    for (let gj = 1 + Math.floor(arrowStep/2); gj <= GRID; gj += arrowStep) {
+      const vx = u[IX(gi, gj)];
+      const vy = v[IX(gi, gj)];
+      const spd = Math.hypot(vx, vy);
+      if (spd < 1e-5) continue;
+
+      const cx = (gi - 0.5) * CELL + 0.5;
+      const cy = (gj - 0.5) * CELL + 0.5;
+      const len = Math.min((spd / arrowVmax) * maxArrowLen, maxArrowLen);
+      const nx = vx / spd;
+      const ny = vy / spd;
+
+      const x2 = cx + nx * len;
+      const y2 = cy + ny * len;
+
+      const alpha = 0.35 + 0.55 * (spd / arrowVmax);
+      ctx.globalAlpha = alpha;
+
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+
+      const head = Math.max(3, len * 0.22);
+      const ang = Math.atan2(ny, nx);
+      ctx.beginPath();
+      ctx.moveTo(x2, y2);
+      ctx.lineTo(
+        x2 - head * Math.cos(ang - Math.PI / 6),
+        y2 - head * Math.sin(ang - Math.PI / 6)
+      );
+      ctx.lineTo(
+        x2 - head * Math.cos(ang + Math.PI / 6),
+        y2 - head * Math.sin(ang + Math.PI / 6)
+      );
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+
+  // 4) 边框
+  ctx.strokeStyle = '#475569';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, CANVAS_SIZE - 2, CANVAS_SIZE - 2);
+
+  // 更新统计
+  document.getElementById('pmax').textContent = pmax.toFixed(3);
+  document.getElementById('vmax').textContent = vmax.toFixed(3);
+
+  // 计算平均动能
+  let keSum = 0;
+  for (let i = 1; i <= GRID; i++) {
+    for (let j = 1; j <= GRID; j++) {
+      const vx = u[IX(i, j)];
+      const vy = v[IX(i, j)];
+      keSum += 0.5 * (vx * vx + vy * vy);
+    }
+  }
+  const avgKE = keSum / (GRID * GRID);
+  document.getElementById('avgKE').textContent = avgKE.toFixed(5);
+  return avgKE;
+}
+
+// ============================================================
+// 动能折线图渲染
+// ============================================================
+function renderChart() {
+  const W = chartCanvas.width;
+  const H = chartCanvas.height;
+  chartCtx.clearRect(0, 0, W, H);
+
+  // 背景填充
+  chartCtx.fillStyle = '#0f172a';
+  chartCtx.fillRect(0, 0, W, H);
+
+  if (keHistory.length < 2) return;
+
+  // 计算 Y 轴范围（自适应）
+  let ymax = 0;
+  for (let i = 0; i < keHistory.length; i++) {
+    if (keHistory[i] > ymax) ymax = keHistory[i];
+  }
+  if (ymax < 0.0001) ymax = 0.0001;
+  const yrange = ymax * 1.15;
+
+  const padL = 46, padR = 12, padT = 12, padB = 22;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+
+  // 网格线
+  chartCtx.strokeStyle = 'rgba(148,163,184,0.1)';
+  chartCtx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = padT + (plotH * i) / 4 + 0.5;
+    chartCtx.beginPath();
+    chartCtx.moveTo(padL + 0.5, y);
+    chartCtx.lineTo(W - padR - 0.5, y);
+    chartCtx.stroke();
+  }
+  for (let i = 0; i <= 5; i++) {
+    const x = padL + (plotW * i) / 5 + 0.5;
+    chartCtx.beginPath();
+    chartCtx.moveTo(x, padT + 0.5);
+    chartCtx.lineTo(x, H - padB - 0.5);
+    chartCtx.stroke();
+  }
+
+  // Y 轴刻度标签
+  chartCtx.fillStyle = '#94a3b8';
+  chartCtx.font = '10px Consolas, monospace';
+  chartCtx.textAlign = 'right';
+  chartCtx.textBaseline = 'middle';
+  for (let i = 0; i <= 4; i++) {
+    const val = yrange * (1 - i / 4);
+    const y = padT + (plotH * i) / 4;
+    chartCtx.fillText(val.toFixed(4), padL - 5, y);
+  }
+
+  // 坐标轴
+  chartCtx.strokeStyle = '#475569';
+  chartCtx.lineWidth = 1;
+  chartCtx.beginPath();
+  chartCtx.moveTo(padL + 0.5, padT + 0.5);
+  chartCtx.lineTo(padL + 0.5, H - padB + 0.5);
+  chartCtx.lineTo(W - padR + 0.5, H - padB + 0.5);
+  chartCtx.stroke();
+
+  // 填充区域
+  const n = keHistory.length;
+  chartCtx.beginPath();
+  chartCtx.moveTo(padL, H - padB);
+  for (let i = 0; i < n; i++) {
+    const x = padL + (plotW * i) / (MAX_KE_POINTS - 1);
+    const y = padT + plotH * (1 - keHistory[i] / yrange);
+    chartCtx.lineTo(x, y);
+  }
+  chartCtx.lineTo(padL + (plotW * (n - 1)) / (MAX_KE_POINTS - 1), H - padB);
+  chartCtx.closePath();
+  const grad = chartCtx.createLinearGradient(0, padT, 0, H - padB);
+  grad.addColorStop(0, 'rgba(251, 146, 60, 0.35)');
+  grad.addColorStop(1, 'rgba(251, 146, 60, 0.02)');
+  chartCtx.fillStyle = grad;
+  chartCtx.fill();
+
+  // 折线
+  chartCtx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const x = padL + (plotW * i) / (MAX_KE_POINTS - 1);
+    const y = padT + plotH * (1 - keHistory[i] / yrange);
+    if (i === 0) chartCtx.moveTo(x, y);
+    else chartCtx.lineTo(x, y);
+  }
+  chartCtx.strokeStyle = '#fb923c';
+  chartCtx.lineWidth = 1.8;
+  chartCtx.stroke();
+
+  // 最新值标记
+  if (n > 0) {
+    const lx = padL + (plotW * (n - 1)) / (MAX_KE_POINTS - 1);
+    const ly = padT + plotH * (1 - keHistory[n - 1] / yrange);
+    chartCtx.beginPath();
+    chartCtx.arc(lx, ly, 3.5, 0, Math.PI * 2);
+    chartCtx.fillStyle = '#fef3c7';
+    chartCtx.fill();
+    chartCtx.strokeStyle = '#fb923c';
+    chartCtx.lineWidth = 1.5;
+    chartCtx.stroke();
+  }
+
+  // 轴标题
+  chartCtx.fillStyle = '#94a3b8';
+  chartCtx.font = '11px "Microsoft YaHei", sans-serif';
+  chartCtx.textAlign = 'left';
+  chartCtx.textBaseline = 'alphabetic';
+  chartCtx.fillText('时间步 →', padL + 4, H - 5);
+  chartCtx.save();
+  chartCtx.translate(12, padT + plotH / 2);
+  chartCtx.rotate(-Math.PI / 2);
+  chartCtx.textAlign = 'center';
+  chartCtx.fillText('平均动能 E = ½(u²+v²)', 0, 0);
+  chartCtx.restore();
+
+  // 右上角采样信息
+  document.getElementById('chartInfo').textContent =
+    `采样点：${n} / ${MAX_KE_POINTS}  ·  峰值：${ymax.toFixed(5)}`;
+}
+
+// ============================================================
+// 主循环
+// ============================================================
+let lastFrame = performance.now();
+let frameCount = 0;
+let fpsAccum = 0;
+
+let chartCounter = 0;
+const CHART_INTERVAL = 2;
+
+function loop(now) {
+  const delta = (now - lastFrame) / 1000;
+  lastFrame = now;
+  frameCount++;
+  fpsAccum += delta;
+  if (fpsAccum >= 0.5) {
+    document.getElementById('fps').textContent = Math.round(frameCount / fpsAccum);
+    frameCount = 0;
+    fpsAccum = 0;
+  }
+
+  if (running) {
+    for (let sub = 0; sub < 2; sub++) {
+      velStep();
+      densStep();
+    }
+  }
+  const avgKE = render();
+
+  chartCounter++;
+  if (chartCounter >= CHART_INTERVAL) {
+    chartCounter = 0;
+    keHistory.push(avgKE);
+    if (keHistory.length > MAX_KE_POINTS) keHistory.shift();
+    renderChart();
+  }
+  requestAnimationFrame(loop);
+}
+
+// ============================================================
+// UI 绑定
+// ============================================================
+function bindSlider(id, valId, cb, fmt = v => v) {
+  const el = document.getElementById(id);
+  const lbl = document.getElementById(valId);
+  const update = () => {
+    const v = parseFloat(el.value);
+    lbl.textContent = fmt(v);
+    cb(v);
+  };
+  el.addEventListener('input', update);
+  update();
+}
+
+function bindReinitSlider(id, valId, cb, fmt = v => v) {
+  const el = document.getElementById(id);
+  const lbl = document.getElementById(valId);
+  const update = () => {
+    const v = parseFloat(el.value);
+    lbl.textContent = fmt(v);
+    cb(v);
+    initConditions();
+  };
+  el.addEventListener('input', update);
+  update();
+}
+
+bindReinitSlider('viscosity', 'viscVal', v => viscosity = v, v => v.toFixed(5));
+bindReinitSlider('initVelocity', 'initVelVal', v => initVelocityStrength = v, v => v.toFixed(1));
+bindSlider('diffusion', 'diffVal', v => diffusion = v, v => v.toFixed(5));
+bindSlider('timestep', 'dtVal', v => dt = v, v => v.toFixed(3));
+bindReinitSlider('initPressure', 'pVal', v => initPressureStrength = v, v => v.toFixed(1));
+bindSlider('arrowStep', 'arrowVal', v => arrowStep = Math.round(v), v => Math.round(v));
+
+document.getElementById('btnPlay').addEventListener('click', (e) => {
+  running = !running;
+  e.target.textContent = running ? '⏸ 暂停' : '▶ 继续';
+  e.target.className = running ? 'btn-success' : 'btn-primary';
+});
+
+document.getElementById('btnReset').addEventListener('click', () => {
+  initConditions();
+});
+
+document.getElementById('btnPulse').addEventListener('click', () => {
+  applyPulse(GRID / 2 + 1, GRID / 2 + 1, 3.0);
+});
+
+// 鼠标/触摸交互：点击施加压强和速度
+function applyPulse(gi, gj, strength) {
+  const sigma = 4;
+  for (let i = 1; i <= GRID; i++) {
+    for (let j = 1; j <= GRID; j++) {
+      const dx = i - gi;
+      const dy = j - gj;
+      const r2 = (dx * dx + dy * dy) / (sigma * sigma);
+      if (r2 < 4) {
+        const w = strength * Math.exp(-r2);
+        p[IX(i, j)] += w;
+        // 从中心向外的径向速度
+        const dist = Math.sqrt(dx * dx + dy * dy) + 0.1;
+        u[IX(i, j)] += w * (dx / dist) * 0.5;
+        v[IX(i, j)] += w * (dy / dist) * 0.5;
+      }
+    }
+  }
+  setBnd(0, p);
+  setBnd(1, u);
+  setBnd(2, v);
+}
+
+canvas.addEventListener('mousedown', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const x = (e.clientX - rect.left) * (CANVAS_SIZE / rect.width);
+  const y = (e.clientY - rect.top) * (CANVAS_SIZE / rect.height);
+  const gi = Math.floor(x / CELL) + 1;
+  const gj = Math.floor(y / CELL) + 1;
+  applyPulse(gi, gj, 4.0);
+});
+
+let dragging = false;
+canvas.addEventListener('mousedown', () => dragging = true);
+window.addEventListener('mouseup', () => dragging = false);
+canvas.addEventListener('mousemove', (e) => {
+  if (!dragging) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = (e.clientX - rect.left) * (CANVAS_SIZE / rect.width);
+  const y = (e.clientY - rect.top) * (CANVAS_SIZE / rect.height);
+  const gi = Math.floor(x / CELL) + 1;
+  const gj = Math.floor(y / CELL) + 1;
+  applyPulse(gi, gj, 1.5);
+});
+
+// 启动
+initConditions();
+requestAnimationFrame(loop);
+
+</script>
+</body>
+</html>
